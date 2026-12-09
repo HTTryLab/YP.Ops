@@ -3,7 +3,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <Version>1.0.3</Version>
+    <Version>1.0.4</Version>
     <Authors>YP.Ops</Authors>
     <Company>YP.Ops</Company>
     <Product>YP.Ops</Product>

@@ -1,4 +1,5 @@
 using System;
+using YP.Ops.Core.Abstractions;
 using YP.Ops.Providers.MySql;
 
 namespace YP.Ops
@@ -14,7 +15,9 @@ namespace YP.Ops
         {
             var options = new MySqlBackupOptions();
             configure?.Invoke(options);
-            return job.UseProvider(new MySqlBackupProvider(options));
+            return job.UseProvider(options.UseManagedProvider
+                ? (IOpsBackupProvider)new MySqlManagedBackupProvider(options)
+                : new MySqlBackupProvider(options));
         }
     }
 }

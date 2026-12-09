@@ -4,7 +4,7 @@
 
 - 设计说明：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - 目标框架：`netstandard1.6`（.NET Core 1.0/1.1）、`netstandard2.0`（.NET Core 2.0–3.1 / .NET 5–10 / .NET Framework 4.6.1+）、`net8.0`
-- 当前版本：`1.0.3`
+- 当前版本：`1.0.4`
 
 ## 包一览
 
@@ -69,15 +69,17 @@ var result = await ops.BackupAsync("app-files");
 
 `ConnectionStrings` 中每条连接串会生成名为 `db-{连接串名}` 的作业。自动识别仅用于快速起步；生产环境建议用下面的显式配置确认语义。
 
-MySQL 自动识别的连接串可附带 `MysqldumpPath` / `MysqlPath` 指定客户端可执行文件（路径含分号时用双引号包裹），例如：
+MySQL 备份默认使用**纯托管实现**（MySqlConnector），不再依赖外部 `mysqldump` / `mysql` 命令行工具。备份脚本包含表结构、数据（流式分批 INSERT）、视图、触发器与存储过程/函数，通过一致性快照读取；还原按语句重放该脚本。看板“详情”面板中的执行消息会完整换行显示。
+
+需要官方 mysqldump 的全部导出能力时，可在连接串中显式设置 `UseManagedProvider=false` 回退：
 
 ```json
 "ConnectionStrings": {
-  "WmsMySql": "Server=127.0.0.1;Port=3306;Database=wms;Uid=root;Pwd=***;MysqldumpPath=\"C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqldump.exe\";MysqlPath=\"C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysql.exe\""
+  "WmsMySql": "Server=127.0.0.1;Port=3306;Database=wms;Uid=root;Pwd=***;UseManagedProvider=false;MysqldumpPath=\"C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqldump.exe\";MysqlPath=\"C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysql.exe\""
 }
 ```
 
-未指定时仍使用 PATH 中的 `mysqldump` / `mysql`。看板“详情”面板中的执行消息会完整换行显示。
+纯托管模式的可选参数：`BatchSize`（每批 INSERT 行数，默认 100）、`IncludeViews` / `IncludeTriggers` / `IncludeRoutines`（默认 true）。例：`;BatchSize=200;IncludeRoutines=false`。
 
 ## 按需配置
 

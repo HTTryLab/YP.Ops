@@ -47,12 +47,20 @@ namespace YP.Ops.Providers.MySql
                 Database = database
             };
 
+            // MysqldumpPath / MysqlPath 仅在回退模式生效；保留这些键不会强制回退，
+            // 只有在连接串中显式写 UseManagedProvider=false 时才使用外部命令行工具。
             var mysqldumpPath = ConnectionStringHelper.Get(values, "MysqldumpPath");
             if (!string.IsNullOrWhiteSpace(mysqldumpPath)) options.MysqldumpPath = mysqldumpPath;
             var mysqlPath = ConnectionStringHelper.Get(values, "MysqlPath");
             if (!string.IsNullOrWhiteSpace(mysqlPath)) options.MysqlPath = mysqlPath;
 
-            provider = new MySqlBackupProvider(options);
+            var managed = ConnectionStringHelper.Get(values, "UseManagedProvider");
+            if (!string.IsNullOrWhiteSpace(managed) && bool.TryParse(managed, out var useManaged))
+                options.UseManagedProvider = useManaged;
+
+            provider = options.UseManagedProvider
+                ? (IOpsBackupProvider)new MySqlManagedBackupProvider(options)
+                : new MySqlBackupProvider(options);
             return true;
         }
 
