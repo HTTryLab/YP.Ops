@@ -6,6 +6,12 @@ namespace YP.Ops.Options
         /// <summary>备份仓库根目录，相对路径基于应用基目录解析。</summary>
         public string BackupRoot { get; set; } = "backups";
 
+        /// <summary>
+        /// Web 宿主中是否由 AddOps 自动注册 /ops 诊断端点与看板。
+        /// 默认开启，避免 /ops/ui 被 SPA 兜底路由返回首页；设为 false 时可改用显式 MapOpsDiagnostics/UseOpsDiagnostics。
+        /// </summary>
+        public bool AutoMapDiagnostics { get; set; } = true;
+
         public RetentionOptions Retention { get; set; } = new RetentionOptions();
     }
 

@@ -10,6 +10,7 @@ builder.AddOps();
 var app = builder.Build();
 
 app.MapGet("/", () => Results.Redirect("/ops/ui"));
-app.MapOpsDiagnostics();
+
+// /ops/ui 与诊断端点已由 builder.AddOps() 自动注册，无需再调用 MapOpsDiagnostics()
 
 app.Run();

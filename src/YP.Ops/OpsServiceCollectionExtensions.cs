@@ -4,6 +4,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 #endif
+#if NETSTANDARD2_0 || NET8_0_OR_GREATER
+using Microsoft.AspNetCore.Hosting;
+#endif
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -78,6 +81,10 @@ namespace YP.Ops
             services.TryAddSingleton<OpsScheduler>();
 #else
             services.AddHostedService<OpsScheduler>();
+#endif
+#if NETSTANDARD2_0 || NET8_0_OR_GREATER
+            if (options.AutoMapDiagnostics)
+                services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, OpsStartupFilter>());
 #endif
             return builder;
         }

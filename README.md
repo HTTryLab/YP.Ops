@@ -38,6 +38,8 @@ ASP.NET Core 6+（含 .NET 8+/9/10），最简写法：
 builder.AddOps();
 ```
 
+Web 宿主会自动在管道最前面注册 `/ops/*` 诊断端点与 `/ops/ui` 看板，因此**无需**再调用 `app.MapOpsDiagnostics()` 或 `app.UseOpsDiagnostics()`。这样即使项目配置了 SPA 兜底路由（如 `MapFallbackToFile`），`/ops/ui` 也不会被当成首页。需要关闭自动注册时用 `services.AddOps(ops => ops.AutoMapDiagnostics = false)`，再手动调用对应端点扩展。
+
 其他场景（控制台、Worker Service、旧版 ASP.NET Core）：
 
 ```csharp
@@ -104,14 +106,15 @@ var result = await ops.BackupAsync("uploads");
 await host.RunAsync();
 ```
 
-ASP.NET Core 中追加：
+ASP.NET Core 中通常无需追加任何代码。只有关闭了 `AutoMapDiagnostics` 或需要自定义前缀时，才显式注册：
 
 ```csharp
 builder.Services.AddOpsHealthChecks();
+builder.Services.AddOps(ops => ops.AutoMapDiagnostics = false);
 // .NET 8+（Minimal API）
-app.MapOpsDiagnostics();
+app.MapOpsDiagnostics("/ops");
 // ASP.NET Core 2.1/3.1、.NET 5-7
-app.UseOpsDiagnostics();
+app.UseOpsDiagnostics("/ops");
 // 两者都会暴露 /ops/jobs、/ops/jobs/{name}/backup 等端点；按框架二选一
 ```
 
@@ -119,7 +122,7 @@ app.UseOpsDiagnostics();
 
 ## 单页看板
 
-启用诊断端点后，直接访问 `/ops/ui` 即可打开单页运维看板（应用根路径 `/` 也可跳转到它）。页面包含：
+Web 项目零配置接入后，直接访问 `/ops/ui` 即可打开单页运维看板（示例的根路径 `/` 会跳转到它）。如果看到的是应用首页，说明该项目关闭了自动注册且未显式注册端点，或存在更早的兜底中间件；恢复 `AutoMapDiagnostics` 或参考上一节显式注册即可。页面包含：
 
 - 顶部汇总：作业数、启用数、备份制品数、成功/失败/跳过执行数
 - 作业列表：Provider、类型、Cron、最近执行状态与耗时
@@ -138,7 +141,7 @@ HTML/CSS/JS 全部内嵌在 `YP.Ops` 程序集中，不依赖任何 CDN 或前�
 | `/ops/jobs/{name}/backup` | 手动触发备份（POST） |
 | `/ops/jobs/{name}/restore/{artifactId}` | 手动还原（POST） |
 
-可运行示例：`samples/YP.Ops.WebSample`（net9.0，`dotnet run` 后打开 `/ops/ui`）。该示例自身就是零配置一行接入的完整写法：`builder.AddOps()` 加 `app.MapOpsDiagnostics()`。
+可运行示例：`samples/YP.Ops.WebSample`（net9.0，`dotnet run` 后打开 `/ops/ui`）。该示例自身就是零配置一行接入的完整写法：`builder.AddOps()` 后无需注册任何端点，`/` 仅为了演示跳转到看板。
 
 ## 常用 API
 

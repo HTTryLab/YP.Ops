@@ -27,11 +27,13 @@
 
 **单包的代价**：`net8.0` 目标的 `FrameworkReference Microsoft.AspNetCore.App` 会向所有引用 `YP.Ops` 的项目传递，纯控制台程序也需要 ASP.NET Core 8 运行时。`netstandard1.6` 分支通过条件编译剔除数据库 Provider 与 Web 集成，保留 .NET Core 1.x 兼容；`netstandard2.0` 分支的三端兼容由同一程序集内的 `#if` 切换 Minimal API 与中间件端点实现。
 
+**Web 端点自动注册**：`AddOps()` 在 `netstandard2.0` / `net8.0` 分支通过 `IStartupFilter` 把 `/ops` 中间件插入管道最前面，避免 SPA 兜底路由把 `/ops/ui` 当首页返回；`OpsOptions.AutoMapDiagnostics = false` 可关闭自动注册，再改用显式 `MapOpsDiagnostics()` / `UseOpsDiagnostics()`。
+
 ## 3. 分层与关键类型
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ 入口层  AddOps() / OpsBuilder / IOpsService / MapOpsDiagnostics│
+│ 入口层  AddOps() / OpsBuilder / IOpsService / 自动注册 /ops 端点│
 ├──────────────────────────────────────────────────────────────┤
 │ 编排层  OpsScheduler(IHostedService) → JobExecutor → 结果落库  │
 │         IJobLock 防重  ·  IExecutionLog 记录  ·  INotifier 通知 │
