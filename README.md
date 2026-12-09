@@ -4,7 +4,7 @@
 
 - 设计说明：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - 目标框架：`netstandard1.6`（.NET Core 1.0/1.1）、`netstandard2.0`（.NET Core 2.0–3.1 / .NET 5–10 / .NET Framework 4.6.1+）、`net8.0`
-- 当前版本：`1.0.0`
+- 当前版本：`1.0.1`
 
 ## 包一览
 
