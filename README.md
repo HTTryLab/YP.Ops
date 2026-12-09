@@ -4,7 +4,7 @@
 
 - 设计说明：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - 目标框架：`netstandard1.6`（.NET Core 1.0/1.1）、`netstandard2.0`（.NET Core 2.0–3.1 / .NET 5–10 / .NET Framework 4.6.1+）、`net8.0`
-- 当前版本：`1.0.2`
+- 当前版本：`1.0.3`
 
 ## 包一览
 
@@ -68,6 +68,16 @@ var result = await ops.BackupAsync("app-files");
 ```
 
 `ConnectionStrings` 中每条连接串会生成名为 `db-{连接串名}` 的作业。自动识别仅用于快速起步；生产环境建议用下面的显式配置确认语义。
+
+MySQL 自动识别的连接串可附带 `MysqldumpPath` / `MysqlPath` 指定客户端可执行文件（路径含分号时用双引号包裹），例如：
+
+```json
+"ConnectionStrings": {
+  "WmsMySql": "Server=127.0.0.1;Port=3306;Database=wms;Uid=root;Pwd=***;MysqldumpPath=\"C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqldump.exe\";MysqlPath=\"C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysql.exe\""
+}
+```
+
+未指定时仍使用 PATH 中的 `mysqldump` / `mysql`。看板“详情”面板中的执行消息会完整换行显示。
 
 ## 按需配置
 

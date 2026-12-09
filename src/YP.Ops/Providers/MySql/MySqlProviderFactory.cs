@@ -38,14 +38,21 @@ namespace YP.Ops.Providers.MySql
                 return false;
             }
 
-            provider = new MySqlBackupProvider(new MySqlBackupOptions
+            var options = new MySqlBackupOptions
             {
                 Host = ConnectionStringHelper.Get(values, "Server", "Host") ?? "127.0.0.1",
                 Port = ParsePort(values, 3306),
                 User = ConnectionStringHelper.Get(values, "Uid", "User ID", "User Id", "Username") ?? "root",
                 Password = ConnectionStringHelper.Get(values, "Pwd", "Password"),
                 Database = database
-            });
+            };
+
+            var mysqldumpPath = ConnectionStringHelper.Get(values, "MysqldumpPath");
+            if (!string.IsNullOrWhiteSpace(mysqldumpPath)) options.MysqldumpPath = mysqldumpPath;
+            var mysqlPath = ConnectionStringHelper.Get(values, "MysqlPath");
+            if (!string.IsNullOrWhiteSpace(mysqlPath)) options.MysqlPath = mysqlPath;
+
+            provider = new MySqlBackupProvider(options);
             return true;
         }
 
