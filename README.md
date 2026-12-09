@@ -3,8 +3,9 @@
 一个可嵌入任意 C# 项目的运维能力 NuGet 包：引用后即可获得**数据库自动备份/还原、文件自动备份/还原、定时调度、保留清理、执行记录与健康检查**等基础运维能力。
 
 - 设计说明：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- 更新日志：[CHANGELOG.md](CHANGELOG.md)（1.0.0 → 1.0.1 变更明细）
 - 目标框架：`netstandard1.6`（.NET Core 1.0/1.1）、`netstandard2.0`（.NET Core 2.0–3.1 / .NET 5–10 / .NET Framework 4.6.1+）、`net8.0`
-- 当前版本：`1.0.5`
+- 当前版本：`1.0.1`
 
 ## 包一览
 
