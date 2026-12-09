@@ -21,7 +21,7 @@ namespace YP.Ops
             group.MapGet("/ui", () => Results.Content(OpsDashboardHtml.Html, "text/html; charset=utf-8"));
 
             group.MapGet("/overview", async (IOpsService ops, CancellationToken ct) =>
-                Results.Json(await OpsDashboardData.BuildAsync(ops, ct)));
+                Results.Json(await OpsDashboardData.BuildAsync(ops, ct), OpsJson.Options));
 
             group.MapGet("/jobs", (IOpsService ops) => Results.Json(ops.GetJobs().Select(j => new
             {
@@ -33,34 +33,34 @@ namespace YP.Ops
                 j.Enabled,
                 j.RunOnStartup,
                 j.TimeoutSeconds
-            })));
+            }), OpsJson.Options));
 
             group.MapGet("/jobs/{name}/artifacts", async (string name, IOpsService ops, CancellationToken ct) =>
             {
                 var artifacts = await ops.ListArtifactsAsync(name, ct);
-                return Results.Json(artifacts);
+                return Results.Json(artifacts, OpsJson.Options);
             });
 
             group.MapGet("/jobs/{name}/history", async (string name, int take, IOpsService ops, CancellationToken ct) =>
             {
                 var history = await ops.GetHistoryAsync(name, take <= 0 ? 50 : take, ct);
-                return Results.Json(history);
+                return Results.Json(history, OpsJson.Options);
             });
 
             group.MapPost("/jobs/{name}/backup", async (string name, IOpsService ops, CancellationToken ct) =>
             {
                 var result = await ops.BackupAsync(name, ct);
                 return result.Success
-                    ? Results.Json(result)
-                    : Results.Json(result, statusCode: StatusCodes.Status500InternalServerError);
+                    ? Results.Json(result, OpsJson.Options)
+                    : Results.Json(result, OpsJson.Options, statusCode: StatusCodes.Status500InternalServerError);
             });
 
             group.MapPost("/jobs/{name}/restore/{artifactId}", async (string name, string artifactId, bool overwrite, IOpsService ops, CancellationToken ct) =>
             {
                 var result = await ops.RestoreAsync(name, artifactId, overwrite, ct);
                 return result.Success
-                    ? Results.Json(result)
-                    : Results.Json(result, statusCode: StatusCodes.Status500InternalServerError);
+                    ? Results.Json(result, OpsJson.Options)
+                    : Results.Json(result, OpsJson.Options, statusCode: StatusCodes.Status500InternalServerError);
             });
 
             return group;

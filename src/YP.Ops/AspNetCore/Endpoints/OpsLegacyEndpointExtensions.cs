@@ -115,7 +115,7 @@ namespace YP.Ops
         {
             context.Response.StatusCode = statusCode;
             context.Response.ContentType = "application/json; charset=utf-8";
-            return context.Response.WriteAsync(JsonSerializer.Serialize(value));
+            return context.Response.WriteAsync(JsonSerializer.Serialize(value, OpsJson.Options));
         }
     }
 }
