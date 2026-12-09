@@ -29,9 +29,17 @@ namespace YP.Ops
         /// </summary>
         public static OpsBuilder AddOps(this IServiceCollection services)
         {
+            return AddOpsZeroConfig(services, FindConfiguration(services));
+        }
+
+        /// <summary>
+        /// 零配置入口的内部实现。WebApplicationBuilder 直接传入自身 Configuration，
+        /// 避免 .NET 6+ 把 IConfiguration 注册为工厂时 FindConfiguration 拿不到实例。
+        /// </summary>
+        internal static OpsBuilder AddOpsZeroConfig(IServiceCollection services, IConfiguration configuration)
+        {
             if (services == null) throw new ArgumentNullException(nameof(services));
 
-            var configuration = FindConfiguration(services);
             var options = new OpsOptions { BackupRoot = OpsDefaults.BackupRoot };
             configuration?.GetSection("Ops").Bind(options);
 

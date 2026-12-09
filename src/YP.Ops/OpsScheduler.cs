@@ -99,13 +99,13 @@ namespace YP.Ops
             while (!stoppingToken.IsCancellationRequested)
             {
                 ScheduledJob next = null;
-                var nextTime = DateTime.MaxValue;
+                var nextTime = DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc);
 
                 foreach (var item in scheduled)
                 {
                     try
                     {
-                        var occurrence = item.Expression.GetNextOccurrence(DateTime.Now, TimeZoneInfo.Local);
+                        var occurrence = item.Expression.GetNextOccurrence(DateTime.UtcNow, TimeZoneInfo.Local);
                         if (occurrence.HasValue && occurrence.Value < nextTime)
                         {
                             nextTime = occurrence.Value;
@@ -124,7 +124,7 @@ namespace YP.Ops
                     continue;
                 }
 
-                var delay = nextTime - DateTime.Now;
+                var delay = nextTime - DateTime.UtcNow;
                 if (delay > TimeSpan.Zero)
                 {
                     await Task.Delay(delay, stoppingToken).ConfigureAwait(false);

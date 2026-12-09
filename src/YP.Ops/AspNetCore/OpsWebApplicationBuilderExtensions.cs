@@ -13,7 +13,7 @@ namespace YP.Ops
         public static OpsBuilder AddOps(this WebApplicationBuilder builder)
         {
             if (builder == null) throw new ArgumentNullException(nameof(builder));
-            return builder.Services.AddOps();
+            return OpsServiceCollectionExtensions.AddOpsZeroConfig(builder.Services, builder.Configuration);
         }
     }
 }

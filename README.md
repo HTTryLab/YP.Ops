@@ -40,6 +40,8 @@ builder.AddOps();
 
 Web 宿主会自动在管道最前面注册 `/ops/*` 诊断端点与 `/ops/ui` 看板，因此**无需**再调用 `app.MapOpsDiagnostics()` 或 `app.UseOpsDiagnostics()`。这样即使项目配置了 SPA 兜底路由（如 `MapFallbackToFile`），`/ops/ui` 也不会被当成首页。需要关闭自动注册时用 `services.AddOps(ops => ops.AutoMapDiagnostics = false)`，再手动调用对应端点扩展。
 
+.NET 6+ 的 `WebApplicationBuilder` 会把 `IConfiguration` 注册成工厂而非实例，`builder.AddOps()` 已改为直接读取 `builder.Configuration`。因此标准的 `ConnectionStrings` 配置节会被自动扫描，并为每条连接串生成 `db-{连接串名}` 备份作业。如果看不到数据库作业，请确认连接串写在 `ConnectionStrings` 节，而不是自定义配置节（例如 `Database`）。
+
 其他场景（控制台、Worker Service、旧版 ASP.NET Core）：
 
 ```csharp
