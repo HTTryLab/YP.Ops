@@ -23,5 +23,11 @@ namespace YP.Ops.Core.Models
         public DateTimeOffset RequestedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 
         public ILogger Logger { get; set; }
+
+        /// <summary>
+        /// 可选进度上报：(已完成数, 总数, 阶段消息)。总数未知时传 0，看板显示不确定进度。
+        /// 提供者可酌情调用，未设置时不影响执行。
+        /// </summary>
+        public Action<int, int, string> ProgressReport { get; set; }
     }
 }

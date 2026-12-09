@@ -23,6 +23,9 @@ namespace YP.Ops
             group.MapGet("/overview", async (IOpsService ops, CancellationToken ct) =>
                 Results.Json(await OpsDashboardData.BuildAsync(ops, ct), OpsJson.Options));
 
+            group.MapGet("/progress", (HttpContext http) =>
+                Results.Json(OpsProgressStore.Get(http.Request.Query["job"].FirstOrDefault()), OpsJson.Options));
+
             group.MapGet("/jobs", (IOpsService ops) => Results.Json(ops.GetJobs().Select(j => new
             {
                 j.Name,

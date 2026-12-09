@@ -97,12 +97,30 @@
   .empty { padding: 36px 18px; text-align: center; color: var(--text-dim); }
   .error { margin-bottom: 14px; padding: 10px 14px; border-radius: 8px; background: var(--danger-soft); color: var(--danger); }
   .toast {
-    position: fixed; right: 22px; bottom: 22px; max-width: 420px; z-index: 99;
+    position: fixed; right: 22px; top: 22px; max-width: 420px; z-index: 101;
     background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--accent);
     border-radius: 8px; box-shadow: var(--shadow); padding: 12px 16px; display: none;
   }
   .toast.ok { border-left-color: var(--success); }
   .toast.bad { border-left-color: var(--danger); }
+  .progress-card {
+    position: fixed; right: 22px; bottom: 22px; width: 350px; max-width: calc(100vw - 44px); z-index: 100;
+    background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--accent);
+    border-radius: 10px; box-shadow: var(--shadow); padding: 14px 16px; display: none;
+  }
+  .progress-card.ok { border-left-color: var(--success); }
+  .progress-card.bad { border-left-color: var(--danger); }
+  .progress-title { font-weight: 650; font-size: 14px; }
+  .progress-sub { color: var(--text-dim); font-size: 12px; margin-top: 2px; }
+  .progress-track { height: 8px; border-radius: 999px; background: var(--muted-soft); overflow: hidden; margin-top: 12px; }
+  .progress-bar { height: 100%; width: 0; border-radius: 999px; background: var(--accent); transition: width .35s ease; }
+  .progress-card.ok .progress-bar { background: var(--success); }
+  .progress-card.bad .progress-bar { background: var(--danger); }
+  .progress-bar.indeterminate { width: 32%; animation: indeterminate 1.3s infinite ease-in-out; }
+  @keyframes indeterminate { 0% { transform: translateX(-110%); } 100% { transform: translateX(320%); } }
+  .progress-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 9px; color: var(--text-dim); font-size: 12px; }
+  .progress-foot .msg-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .progress-foot .time-text { white-space: nowrap; }
   @media (max-width: 760px) {
     body { padding: 14px; }
     .detail-grid { grid-template-columns: 1fr; }
@@ -145,6 +163,16 @@
 </div>
 
 <div class="toast" id="toast"></div>
+
+<div class="progress-card" id="progress">
+  <div class="progress-title" id="progress-title">正在处理…</div>
+  <div class="progress-sub" id="progress-sub"></div>
+  <div class="progress-track"><div class="progress-bar indeterminate" id="progress-bar"></div></div>
+  <div class="progress-foot">
+    <span class="msg-text" id="progress-msg">准备中…</span>
+    <span class="time-text" id="progress-time">0 s</span>
+  </div>
+</div>
 
 <script>
 (function () {
@@ -195,6 +223,67 @@
     el.style.display = 'block';
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { el.style.display = 'none'; }, 5000);
+  }
+
+  var progressPoll = null;
+  var progressHide = null;
+  var progressStartedAt = 0;
+
+  function fmtElapsed(ms) {
+    var secs = Math.floor(ms / 1000);
+    if (secs < 60) return secs + ' s';
+    return Math.floor(secs / 60) + ' min ' + (secs % 60) + ' s';
+  }
+
+  function showProgress(job, operation) {
+    clearInterval(progressPoll);
+    clearTimeout(progressHide);
+    progressStartedAt = Date.now();
+    var card = document.getElementById('progress');
+    card.className = 'progress-card';
+    card.style.display = 'block';
+    document.getElementById('progress-title').textContent = '正在' + operation + '…';
+    document.getElementById('progress-sub').textContent = '作业：' + job;
+    document.getElementById('progress-msg').textContent = '准备中…';
+    document.getElementById('progress-time').textContent = '0 s';
+    var bar = document.getElementById('progress-bar');
+    bar.className = 'progress-bar indeterminate';
+    bar.style.width = '';
+
+    var tick = async function () {
+      document.getElementById('progress-time').textContent = fmtElapsed(Date.now() - progressStartedAt);
+      try {
+        var p = await request('/progress?job=' + encodeURIComponent(job));
+        if (!p) return;
+        var total = Number(p.total) || 0;
+        var done = Number(p.completed) || 0;
+        if (total > 0) {
+          bar.className = 'progress-bar';
+          bar.style.width = Math.min(100, done / total * 100).toFixed(1) + '%';
+          document.getElementById('progress-msg').textContent =
+            (p.message || '') + ' · ' + done + '/' + total;
+        } else {
+          bar.className = 'progress-bar indeterminate';
+          bar.style.width = '';
+          document.getElementById('progress-msg').textContent = p.message || '执行中…';
+        }
+      } catch (_) { /* 进度接口暂不可用不影响主请求 */ }
+    };
+    tick();
+    progressPoll = setInterval(tick, 800);
+  }
+
+  function finishProgress(ok, message) {
+    clearInterval(progressPoll);
+    progressPoll = null;
+    var card = document.getElementById('progress');
+    var bar = document.getElementById('progress-bar');
+    card.className = 'progress-card ' + (ok ? 'ok' : 'bad');
+    document.getElementById('progress-title').textContent = ok ? '操作完成' : '操作失败';
+    bar.className = 'progress-bar';
+    bar.style.width = '100%';
+    document.getElementById('progress-msg').textContent = message || (ok ? '已完成' : '失败');
+    progressHide = setTimeout(function () { card.style.display = 'none'; }, 6000);
   }
 
   async function request(path, options) {
@@ -332,11 +421,17 @@
     if (action === 'backup') {
       if (!confirm('确认立即执行作业「' + job + '」的备份？')) return;
       btn.disabled = true;
+      showProgress(job, '备份');
       try {
         var result = await request('/jobs/' + encodeURIComponent(job) + '/backup', { method: 'POST' });
-        toast(result.success ? '备份已触发：' + (result.message || '成功') : '备份失败：' + (result.message || '未知错误'), result.success);
+        var ok = !!result.success;
+        var message = ok ? '备份成功：' + (result.message || '完成') : '备份失败：' + (result.message || '未知错误');
+        toast(message, ok);
+        finishProgress(ok, message);
       } catch (ex) {
-        toast('备份请求失败：' + ex.message, false);
+        var failed = '备份请求失败：' + ex.message;
+        toast(failed, false);
+        finishProgress(false, failed);
       } finally {
         btn.disabled = false;
         await load();
@@ -348,11 +443,17 @@
       var id = btn.getAttribute('data-id');
       if (!confirm('还原会覆盖当前数据，确认使用制品 ' + id.substring(0, 8) + ' 还原作业「' + job + '」？')) return;
       btn.disabled = true;
+      showProgress(job, '还原');
       try {
         var restored = await request('/jobs/' + encodeURIComponent(job) + '/restore/' + encodeURIComponent(id) + '?overwrite=true', { method: 'POST' });
-        toast(restored.success ? '还原成功：' + (restored.message || '完成') : '还原失败：' + (restored.message || '未知错误'), restored.success);
+        var ok = !!restored.success;
+        var message = ok ? '还原成功：' + (restored.message || '完成') : '还原失败：' + (restored.message || '未知错误');
+        toast(message, ok);
+        finishProgress(ok, message);
       } catch (ex) {
-        toast('还原请求失败：' + ex.message, false);
+        var failed = '还原请求失败：' + ex.message;
+        toast(failed, false);
+        finishProgress(false, failed);
       } finally {
         btn.disabled = false;
         await load();

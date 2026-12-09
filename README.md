@@ -4,7 +4,7 @@
 
 - 设计说明：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - 目标框架：`netstandard1.6`（.NET Core 1.0/1.1）、`netstandard2.0`（.NET Core 2.0–3.1 / .NET 5–10 / .NET Framework 4.6.1+）、`net8.0`
-- 当前版本：`1.0.4`
+- 当前版本：`1.0.5`
 
 ## 包一览
 
@@ -80,6 +80,10 @@ MySQL 备份默认使用**纯托管实现**（MySqlConnector），不再依赖�
 ```
 
 纯托管模式的可选参数：`BatchSize`（每批 INSERT 行数，默认 100）、`IncludeViews` / `IncludeTriggers` / `IncludeRoutines`（默认 true）。例：`;BatchSize=200;IncludeRoutines=false`。
+
+**还原的覆盖语义**：看板「还原」按钮以 `overwrite=true` 触发，还原端会在每条 `CREATE` 语句前自动补齐 `DROP {TABLE|VIEW|TRIGGER|PROCEDURE|FUNCTION} IF EXISTS`，因此目标库中已存在的表（如业务自建的 `bak_*` 备份表）不会再导致 `Table 'xxx' already exists`，同一制品可反复还原。备份脚本本身**不写** DROP，便于安全地单独查看或导入到其他实例。若通过代码调用 `RestoreAsync(..., overwrite: false)` 且目标对象已存在，会返回带「请启用 overwrite=true」提示的明确错误。
+
+**进度展示**：点击「立即备份」/「还原」后，看板立即弹出右下角进度卡片，显示进度条、当前阶段、已完成/总步骤数与已用时（通过 `GET /ops/progress?job={作业名}` 每 0.8 秒轮询）。MySQL 还原按语句数、备份按表数上报真实进度；文件备份等未上报细粒度进度的提供者显示不确定进度条与计时，避免长时间无反馈被误认为卡死。进度数据为进程内状态，重启后清空。
 
 ## 按需配置
 

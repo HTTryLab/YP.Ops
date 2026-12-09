@@ -50,11 +50,16 @@ namespace YP.Ops
             {
                 record.Status = ExecutionStatus.Skipped;
                 record.Message = "同一作业正在执行，跳过本次触发";
+                OpsProgressStore.Start(job.Name, "Backup", record.Message);
+                OpsProgressStore.Finish(job.Name, false, record.Message);
                 await FinishAsync(record, null, cancellationToken).ConfigureAwait(false);
                 return new BackupExecution { JobName = job.Name, Message = record.Message, Record = record };
             }
 
             string temporaryArtifact = null;
+            var succeeded = false;
+            var finalMessage = string.Empty;
+            OpsProgressStore.Start(job.Name, "Backup", "正在准备备份…");
             try
             {
                 using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
@@ -68,7 +73,9 @@ namespace YP.Ops
                         WorkingDirectory = GetWorkingDirectory(),
                         Trigger = trigger,
                         TriggeredAtUtc = DateTimeOffset.UtcNow,
-                        Logger = _loggerFactory.CreateLogger(job.Name)
+                        Logger = _loggerFactory.CreateLogger(job.Name),
+                        ProgressReport = (done, total, message) =>
+                            OpsProgressStore.Update(job.Name, done, total, message)
                     };
 
                     var result = await job.Provider.BackupAsync(context, linked.Token).ConfigureAwait(false);
@@ -84,6 +91,8 @@ namespace YP.Ops
                     await _retention.ApplyAsync(job.Name, all, linked.Token).ConfigureAwait(false);
 
                     record.Message = $"备份成功，制品 {artifact.Id}（{artifact.SizeBytes} 字节）";
+                    succeeded = true;
+                    finalMessage = record.Message;
                     return new BackupExecution
                     {
                         Success = true,
@@ -99,11 +108,13 @@ namespace YP.Ops
                 record.Status = ExecutionStatus.Failed;
                 record.Message = ex.Message;
                 record.Error = ex.ToString();
+                finalMessage = ex.Message;
                 _logger.LogError(0, ex, "作业 {JobName} 备份失败", job.Name);
                 return new BackupExecution { JobName = job.Name, Message = ex.Message, Error = ex, Record = record };
             }
             finally
             {
+                OpsProgressStore.Finish(job.Name, succeeded, finalMessage);
                 CleanupTemporary(temporaryArtifact);
                 lease.Dispose();
                 await FinishAsync(record, job.Name, CancellationToken.None).ConfigureAwait(false);
@@ -118,10 +129,15 @@ namespace YP.Ops
             {
                 record.Status = ExecutionStatus.Skipped;
                 record.Message = "同一作业正在执行，跳过本次还原";
+                OpsProgressStore.Start(job.Name, "Restore", record.Message);
+                OpsProgressStore.Finish(job.Name, false, record.Message);
                 await FinishAsync(record, null, cancellationToken).ConfigureAwait(false);
                 return new RestoreExecution { JobName = job.Name, Message = record.Message, Record = record };
             }
 
+            var succeeded = false;
+            var finalMessage = string.Empty;
+            OpsProgressStore.Start(job.Name, "Restore", "正在读取备份制品…");
             try
             {
                 using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
@@ -153,7 +169,9 @@ namespace YP.Ops
                         Parameters = parameters,
                         Overwrite = overwrite,
                         RequestedAtUtc = DateTimeOffset.UtcNow,
-                        Logger = _loggerFactory.CreateLogger(job.Name)
+                        Logger = _loggerFactory.CreateLogger(job.Name),
+                        ProgressReport = (done, total, message) =>
+                            OpsProgressStore.Update(job.Name, done, total, message)
                     };
 
                     var result = await job.Provider.RestoreAsync(context, linked.Token).ConfigureAwait(false);
@@ -162,6 +180,8 @@ namespace YP.Ops
 
                     record.ArtifactId = artifactId;
                     record.Message = result.Message ?? "还原成功";
+                    succeeded = true;
+                    finalMessage = record.Message;
                     return new RestoreExecution
                     {
                         Success = true,
@@ -178,11 +198,13 @@ namespace YP.Ops
                 record.Message = ex.Message;
                 record.Error = ex.ToString();
                 record.ArtifactId = artifactId;
+                finalMessage = ex.Message;
                 _logger.LogError(0, ex, "作业 {JobName} 还原失败", job.Name);
                 return new RestoreExecution { JobName = job.Name, ArtifactId = artifactId, Message = ex.Message, Error = ex, Record = record };
             }
             finally
             {
+                OpsProgressStore.Finish(job.Name, succeeded, finalMessage);
                 lease.Dispose();
                 await FinishAsync(record, job.Name, CancellationToken.None).ConfigureAwait(false);
             }

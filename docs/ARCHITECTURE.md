@@ -137,3 +137,5 @@ IExecutionLog.End  ──失败──▶ IOpsNotifier.NotifyAsync
 7. **用 netstandard 而非逐版本 netcoreapp**：一套程序集覆盖 .NET Core 2.0–3.1 与 .NET 5–10；额外提供 `netstandard1.6` 覆盖 1.0/1.1。1.x 缺少 `IHostedService`，调度器改为可显式 `StartOpsSchedulerAsync()` 启动。
 8. **加密派生跨框架一致**：不再依赖 `Rfc2898DeriveBytes` 构造函数的运行时默认哈希，改为内置 PBKDF2-HMAC-SHA256，避免 netstandard2.0 与 net8.0 制品互不兼容。
 9. **看板零前端依赖**：单页 HTML 作为嵌入资源随 `YP.Ops` 发布，由 `/ops/ui` 直接返回；数据只走 `/ops/overview` 一次聚合请求，不引入 CDN 或前端构建链。
+10. **进度用进程内状态而非后台任务队列**：`OpsProgressStore` 以作业名为键（`IJobLock` 已保证同作业不并发），`BackupContext` / `RestoreContext` 暴露可选 `ProgressReport` 回调，由 Provider 自行决定是否上报；`JobExecutor` 负责 Start/Finish，`GET /ops/progress` 供看板轮询。不引入任务队列与持久化，重启后进度清空但执行记录仍保留。
+11. **DROP 放在还原端而非备份脚本**：备份制品不含破坏性语句，可安全单独查看或导入；覆盖模式还原时按 `CREATE` 语句动态补齐 `DROP ... IF EXISTS`，从而兼容此前已生成、不含 DROP 的旧制品。`overwrite=false` 保持不覆盖语义并给出明确提示。

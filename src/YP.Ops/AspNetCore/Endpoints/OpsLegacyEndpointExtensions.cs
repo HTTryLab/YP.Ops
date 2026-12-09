@@ -51,6 +51,13 @@ namespace YP.Ops
                     return;
                 }
 
+                if (segments.Length == 1 && segments[0] == "progress" && method == HttpMethods.Get)
+                {
+                    var job = context.Request.Query["job"].FirstOrDefault();
+                    await WriteJsonAsync(context, OpsProgressStore.Get(job)).ConfigureAwait(false);
+                    return;
+                }
+
                 if (segments.Length == 1 && segments[0] == "jobs" && method == HttpMethods.Get)
                 {
                     await WriteJsonAsync(context, ops.GetJobs().Select(j => new

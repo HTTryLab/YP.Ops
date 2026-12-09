@@ -58,10 +58,14 @@ namespace YP.Ops.Providers.MySql
                         var tables = await QueryStringsAsync(connection,
                             "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME",
                             cancellationToken).ConfigureAwait(false);
-                        foreach (var table in tables)
+                        for (var i = 0; i < tables.Count; i++)
                         {
-                            await WriteTableAsync(connection, writer, table, cancellationToken).ConfigureAwait(false);
+                            context.ProgressReport?.Invoke(i + 1, tables.Count,
+                                $"正在备份表 {i + 1}/{tables.Count}：{tables[i]}");
+                            await WriteTableAsync(connection, writer, tables[i], cancellationToken).ConfigureAwait(false);
                         }
+
+                        context.ProgressReport?.Invoke(tables.Count, tables.Count, "正在备份视图 / 触发器 / 存储过程…");
 
                         if (_options.IncludeViews)
                         {
@@ -81,7 +85,8 @@ namespace YP.Ops.Providers.MySql
                                 cancellationToken).ConfigureAwait(false);
                             foreach (var trigger in triggers)
                             {
-                                await WriteCreateAsync(connection, writer, $"SHOW CREATE TRIGGER {QuoteIdentifier(trigger)}", trigger, cancellationToken).ConfigureAwait(false);
+                                // 触发器 DDL 内可能含分号，必须用 DELIMITER 包裹，否则还原时会被切碎
+                                await WriteCreateAsync(connection, writer, $"SHOW CREATE TRIGGER {QuoteIdentifier(trigger)}", trigger, cancellationToken, true).ConfigureAwait(false);
                             }
                         }
 
@@ -124,12 +129,27 @@ namespace YP.Ops.Providers.MySql
                 {
                     await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
                     var statements = SqlScriptSplitter.Split(script);
-                    context.Logger?.LogInformation("MySQL 纯托管还原：共 {Count} 条语句", statements.Count);
+                    var total = statements.Count;
+                    context.Logger?.LogInformation("MySQL 纯托管还原：共 {Count} 条语句，覆盖模式={Overwrite}", total, context.Overwrite);
+                    context.ProgressReport?.Invoke(0, total, "正在连接数据库并准备还原…");
 
-                    foreach (var statement in statements)
+                    for (var i = 0; i < total; i++)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+                        var statement = statements[i];
+
+                        // 兼容不含 DROP 前缀的旧制品：覆盖模式下先删除同名对象，保证重复还原不会
+                        // 因 "Table 'xxx' already exists" 失败。备份脚本本身保持不含破坏性 DROP。
+                        if (context.Overwrite)
+                        {
+                            var drop = SqlObjectDropper.BuildDropIfExists(statement);
+                            if (drop != null)
+                                await ExecuteNonQueryAsync(connection, drop, cancellationToken).ConfigureAwait(false);
+                        }
+
                         await ExecuteNonQueryAsync(connection, statement, cancellationToken).ConfigureAwait(false);
+                        context.ProgressReport?.Invoke(i + 1, total,
+                            $"正在还原：{i + 1}/{total} 条语句");
                     }
                 }
 
@@ -139,7 +159,13 @@ namespace YP.Ops.Providers.MySql
             catch (Exception ex)
             {
                 context.Logger?.LogError(ex, "MySQL 纯托管还原失败");
-                return RestoreResult.Fail(ex.Message, ex);
+                var message = ex.Message;
+                if (!context.Overwrite && !string.IsNullOrEmpty(message) &&
+                    message.IndexOf("already exists", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    message += "（目标对象已存在，请在还原请求中启用 overwrite=true 以覆盖）";
+                }
+                return RestoreResult.Fail(message, ex);
             }
         }
 
@@ -210,23 +236,43 @@ namespace YP.Ops.Providers.MySql
             }
         }
 
-        private async Task WriteCreateAsync(MySqlConnection connection, StreamWriter writer, string sql, string label, CancellationToken ct)
+        private async Task WriteCreateAsync(MySqlConnection connection, StreamWriter writer, string sql, string label, CancellationToken ct, bool useDelimiter = false)
         {
             using (var command = new MySqlCommand(sql, connection))
             using (var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))
             {
                 if (!await reader.ReadAsync(ct).ConfigureAwait(false)) return;
-                for (var i = reader.FieldCount - 1; i >= 0; i--)
+
+                // SHOW CREATE 各对象的 DDL 列名不同：Create Table / Create View /
+                // SQL Original Statement / Create Procedure。只取字符串列，避开
+                // SHOW CREATE TRIGGER 返回的 Created(DateTime) 列。
+                string definition = null;
+                for (var i = 0; i < reader.FieldCount; i++)
                 {
-                    var name = reader.GetName(i);
-                    if (name.IndexOf("Create", StringComparison.OrdinalIgnoreCase) >= 0 && !reader.IsDBNull(i))
-                    {
-                        await writer.WriteLineAsync($"-- {label}").ConfigureAwait(false);
-                        await writer.WriteLineAsync(reader.GetString(i).TrimEnd().TrimEnd(';') + ";").ConfigureAwait(false);
-                        await writer.WriteLineAsync().ConfigureAwait(false);
-                        return;
-                    }
+                    var column = reader.GetName(i) ?? string.Empty;
+                    if (reader.IsDBNull(i)) continue;
+                    var value = reader.GetValue(i) as string;
+                    if (string.IsNullOrEmpty(value)) continue;
+                    if (column.Equals("Created", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (column.IndexOf("Create", StringComparison.OrdinalIgnoreCase) < 0 &&
+                        column.IndexOf("Statement", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    definition = value;
+                    break;
                 }
+                if (definition == null) return;
+
+                await writer.WriteLineAsync($"-- {label}").ConfigureAwait(false);
+                if (useDelimiter)
+                {
+                    await writer.WriteLineAsync("DELIMITER $$").ConfigureAwait(false);
+                    await writer.WriteLineAsync(definition.TrimEnd().TrimEnd(';') + ";$$").ConfigureAwait(false);
+                    await writer.WriteLineAsync("DELIMITER ;").ConfigureAwait(false);
+                }
+                else
+                {
+                    await writer.WriteLineAsync(definition.TrimEnd().TrimEnd(';') + ";").ConfigureAwait(false);
+                }
+                await writer.WriteLineAsync().ConfigureAwait(false);
             }
         }
 
@@ -242,10 +288,26 @@ namespace YP.Ops.Providers.MySql
                 using (var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))
                 {
                     if (!await reader.ReadAsync(ct).ConfigureAwait(false)) continue;
-                    var value = reader.GetString(reader.FieldCount - 1);
+
+                    // 定位 Create Procedure / Create Function 列；最后一列通常是
+                    // Database Collation，不能直接用 GetString(FieldCount - 1)。
+                    string definition = null;
+                    for (var i = 0; i < reader.FieldCount; i++)
+                    {
+                        var column = reader.GetName(i) ?? string.Empty;
+                        if (reader.IsDBNull(i)) continue;
+                        var value = reader.GetValue(i) as string;
+                        if (string.IsNullOrEmpty(value)) continue;
+                        if (column.IndexOf("Create", StringComparison.OrdinalIgnoreCase) < 0 ||
+                            column.Equals("Created", StringComparison.OrdinalIgnoreCase)) continue;
+                        definition = value;
+                        break;
+                    }
+                    if (definition == null) continue;
+
                     await writer.WriteLineAsync($"-- {routineType} {name}").ConfigureAwait(false);
                     await writer.WriteLineAsync("DELIMITER $$").ConfigureAwait(false);
-                    await writer.WriteLineAsync(value.TrimEnd().TrimEnd(';') + ";$$").ConfigureAwait(false);
+                    await writer.WriteLineAsync(definition.TrimEnd().TrimEnd(';') + ";$$").ConfigureAwait(false);
                     await writer.WriteLineAsync("DELIMITER ;").ConfigureAwait(false);
                     await writer.WriteLineAsync().ConfigureAwait(false);
                 }
