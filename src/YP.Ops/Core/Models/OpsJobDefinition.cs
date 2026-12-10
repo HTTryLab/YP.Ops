@@ -23,6 +23,7 @@ namespace YP.Ops.Core.Models
 
         public int StartupDelaySeconds { get; set; } = 10;
 
-        public int TimeoutSeconds { get; set; } = 3600;
+        /// <summary>单次执行的最长秒数，默认 4 小时；大库逻辑还原需要更长窗口。</summary>
+        public int TimeoutSeconds { get; set; } = 14400;
     }
 }

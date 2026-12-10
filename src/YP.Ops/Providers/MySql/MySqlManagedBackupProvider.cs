@@ -116,27 +116,41 @@ namespace YP.Ops.Providers.MySql
 
         public async Task<RestoreResult> RestoreAsync(RestoreContext context, CancellationToken cancellationToken = default)
         {
+            var executed = 0;
             try
             {
                 if (!File.Exists(context.ArtifactPath)) throw new FileNotFoundException("备份制品不存在", context.ArtifactPath);
-                string script;
-                using (var reader = new StreamReader(context.ArtifactPath, Encoding.UTF8, true))
+
+                var totalBytes = new FileInfo(context.ArtifactPath).Length;
+                long consumed = 0;
+                var lastPercent = -1;
+                Action<long> onBytesConsumed = null;
+                if (context.ProgressReport != null)
                 {
-                    script = await reader.ReadToEndAsync().ConfigureAwait(false);
+                    onBytesConsumed = n =>
+                    {
+                        consumed += n;
+                        var percent = totalBytes > 0 ? (int)Math.Min(100L, consumed * 100L / totalBytes) : 0;
+                        if (percent == lastPercent) return;
+                        lastPercent = percent;
+                        context.ProgressReport(percent, 100,
+                            $"正在还原 {percent}%（{FormatBytes(consumed)} / {FormatBytes(totalBytes)}）");
+                    };
                 }
 
+                using (var reader = new StreamReader(context.ArtifactPath, Encoding.UTF8, true, 65536))
                 using (var connection = new MySqlConnection(BuildConnectionString()))
                 {
                     await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-                    var statements = SqlScriptSplitter.Split(script);
-                    var total = statements.Count;
-                    context.Logger?.LogInformation("MySQL 纯托管还原：共 {Count} 条语句，覆盖模式={Overwrite}", total, context.Overwrite);
-                    context.ProgressReport?.Invoke(0, total, "正在连接数据库并准备还原…");
+                    context.Logger?.LogInformation(
+                        "MySQL 纯托管还原开始：{Database}，制品 {Bytes} 字节，覆盖模式={Overwrite}",
+                        _options.Database, totalBytes, context.Overwrite);
+                    context.ProgressReport?.Invoke(0, 100, "正在连接数据库并准备还原…");
 
-                    for (var i = 0; i < total; i++)
+                    // 流式切分：整份脚本不再整体驻留内存，逐条执行并按已处理字节上报真实进度。
+                    foreach (var statement in SqlScriptSplitter.Enumerate(reader, onBytesConsumed))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        var statement = statements[i];
 
                         // 兼容不含 DROP 前缀的旧制品：覆盖模式下先删除同名对象，保证重复还原不会
                         // 因 "Table 'xxx' already exists" 失败。备份脚本本身保持不含破坏性 DROP。
@@ -148,13 +162,14 @@ namespace YP.Ops.Providers.MySql
                         }
 
                         await ExecuteNonQueryAsync(connection, statement, cancellationToken).ConfigureAwait(false);
-                        context.ProgressReport?.Invoke(i + 1, total,
-                            $"正在还原：{i + 1}/{total} 条语句");
+                        executed++;
                     }
+
+                    context.ProgressReport?.Invoke(100, 100, $"还原完成，共执行 {executed} 条语句");
                 }
 
-                context.Logger?.LogWarning("已还原 MySQL 数据库：{Database}", _options.Database);
-                return RestoreResult.Ok($"数据库 {_options.Database} 已还原");
+                context.Logger?.LogInformation("已还原 MySQL 数据库：{Database}，共 {Count} 条语句", _options.Database, executed);
+                return RestoreResult.Ok($"数据库 {_options.Database} 已还原（共 {executed} 条语句）");
             }
             catch (Exception ex)
             {
@@ -334,6 +349,14 @@ namespace YP.Ops.Providers.MySql
             {
                 await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
+        }
+
+        private static string FormatBytes(long bytes)
+        {
+            if (bytes < 1024) return bytes + " B";
+            if (bytes < 1024L * 1024)
+                return (bytes / 1024.0).ToString("F1", CultureInfo.InvariantCulture) + " KB";
+            return (bytes / (1024.0 * 1024)).ToString("F1", CultureInfo.InvariantCulture) + " MB";
         }
 
         private static string FormatValue(MySqlDataReader reader, int index)

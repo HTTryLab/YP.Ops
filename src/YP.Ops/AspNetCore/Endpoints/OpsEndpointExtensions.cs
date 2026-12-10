@@ -50,17 +50,19 @@ namespace YP.Ops
                 return Results.Json(history, OpsJson.Options);
             });
 
-            group.MapPost("/jobs/{name}/backup", async (string name, IOpsService ops, CancellationToken ct) =>
+            // 手动触发的作业不绑定 HTTP 请求生命周期：页面刷新、浏览器或反向代理断开
+            // 都不应中断正在进行的备份/还原。结果与进度由 /ops/progress 与执行记录提供。
+            group.MapPost("/jobs/{name}/backup", async (string name, IOpsService ops) =>
             {
-                var result = await ops.BackupAsync(name, ct);
+                var result = await ops.BackupAsync(name, CancellationToken.None);
                 return result.Success
                     ? Results.Json(result, OpsJson.Options)
                     : Results.Json(result, OpsJson.Options, statusCode: StatusCodes.Status500InternalServerError);
             });
 
-            group.MapPost("/jobs/{name}/restore/{artifactId}", async (string name, string artifactId, bool overwrite, IOpsService ops, CancellationToken ct) =>
+            group.MapPost("/jobs/{name}/restore/{artifactId}", async (string name, string artifactId, bool overwrite, IOpsService ops) =>
             {
-                var result = await ops.RestoreAsync(name, artifactId, overwrite, ct);
+                var result = await ops.RestoreAsync(name, artifactId, overwrite, CancellationToken.None);
                 return result.Success
                     ? Results.Json(result, OpsJson.Options)
                     : Results.Json(result, OpsJson.Options, statusCode: StatusCodes.Status500InternalServerError);

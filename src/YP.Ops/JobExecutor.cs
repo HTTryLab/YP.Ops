@@ -14,6 +14,10 @@ namespace YP.Ops
     /// <summary>作业编排：加锁 → 调用提供者 → 归档 → 保留清理 → 记录 → 通知。</summary>
     public class JobExecutor
     {
+        // 大库（数百 MB）逻辑还原可能超过 1 小时；旧默认值 3600 秒会把正常还原
+        // 误判为超时并报出含糊的 "The operation was canceled."。
+        private const int DefaultTimeoutSeconds = 14400;
+
         private readonly IBackupStore _store;
         private readonly IRetentionPolicy _retention;
         private readonly IExecutionLog _executionLog;
@@ -59,12 +63,18 @@ namespace YP.Ops
             string temporaryArtifact = null;
             var succeeded = false;
             var finalMessage = string.Empty;
+            var timeoutSeconds = job.TimeoutSeconds > 0 ? job.TimeoutSeconds : DefaultTimeoutSeconds;
+            var timedOut = false;
             OpsProgressStore.Start(job.Name, "Backup", "正在准备备份…");
             try
             {
                 using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                using (linked.Token.Register(() =>
                 {
-                    linked.CancelAfter(TimeSpan.FromSeconds(job.TimeoutSeconds > 0 ? job.TimeoutSeconds : 3600));
+                    if (!cancellationToken.IsCancellationRequested) timedOut = true;
+                }))
+                {
+                    linked.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
                     var context = new BackupContext
                     {
@@ -105,12 +115,15 @@ namespace YP.Ops
             }
             catch (Exception ex)
             {
+                var message = timedOut
+                    ? $"作业执行超时（超过 {timeoutSeconds} 秒）已被取消；请检查数据库性能或增大 TimeoutSeconds。原始信息：{ex.Message}"
+                    : ex.Message;
                 record.Status = ExecutionStatus.Failed;
-                record.Message = ex.Message;
+                record.Message = message;
                 record.Error = ex.ToString();
-                finalMessage = ex.Message;
+                finalMessage = message;
                 _logger.LogError(0, ex, "作业 {JobName} 备份失败", job.Name);
-                return new BackupExecution { JobName = job.Name, Message = ex.Message, Error = ex, Record = record };
+                return new BackupExecution { JobName = job.Name, Message = message, Error = ex, Record = record };
             }
             finally
             {
@@ -137,12 +150,18 @@ namespace YP.Ops
 
             var succeeded = false;
             var finalMessage = string.Empty;
+            var timeoutSeconds = job.TimeoutSeconds > 0 ? job.TimeoutSeconds : DefaultTimeoutSeconds;
+            var timedOut = false;
             OpsProgressStore.Start(job.Name, "Restore", "正在读取备份制品…");
             try
             {
                 using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                using (linked.Token.Register(() =>
                 {
-                    linked.CancelAfter(TimeSpan.FromSeconds(job.TimeoutSeconds > 0 ? job.TimeoutSeconds : 3600));
+                    if (!cancellationToken.IsCancellationRequested) timedOut = true;
+                }))
+                {
+                    linked.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
                     var artifact = await _store.GetAsync(artifactId, linked.Token).ConfigureAwait(false);
                     if (artifact == null) throw new FileNotFoundException($"未找到备份制品 {artifactId}");
@@ -194,13 +213,16 @@ namespace YP.Ops
             }
             catch (Exception ex)
             {
+                var message = timedOut
+                    ? $"作业执行超时（超过 {timeoutSeconds} 秒）已被取消；请检查数据库性能或增大 TimeoutSeconds。原始信息：{ex.Message}"
+                    : ex.Message;
                 record.Status = ExecutionStatus.Failed;
-                record.Message = ex.Message;
+                record.Message = message;
                 record.Error = ex.ToString();
                 record.ArtifactId = artifactId;
-                finalMessage = ex.Message;
+                finalMessage = message;
                 _logger.LogError(0, ex, "作业 {JobName} 还原失败", job.Name);
-                return new RestoreExecution { JobName = job.Name, ArtifactId = artifactId, Message = ex.Message, Error = ex, Record = record };
+                return new RestoreExecution { JobName = job.Name, ArtifactId = artifactId, Message = message, Error = ex, Record = record };
             }
             finally
             {

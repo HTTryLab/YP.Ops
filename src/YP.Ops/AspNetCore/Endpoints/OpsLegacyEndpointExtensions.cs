@@ -2,6 +2,7 @@
 using System;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -93,7 +94,8 @@ namespace YP.Ops
 
                 if (segments.Length == 3 && segments[0] == "jobs" && segments[2] == "backup" && method == HttpMethods.Post)
                 {
-                    var result = await ops.BackupAsync(segments[1], context.RequestAborted).ConfigureAwait(false);
+                    // 不绑定 HTTP 请求生命周期，避免浏览器/代理断开中断长时间作业。
+                    var result = await ops.BackupAsync(segments[1], CancellationToken.None).ConfigureAwait(false);
                     await WriteJsonAsync(context, result, result.Success ? 200 : 500).ConfigureAwait(false);
                     return;
                 }
@@ -102,7 +104,8 @@ namespace YP.Ops
                 {
                     var overwriteValue = context.Request.Query["overwrite"].FirstOrDefault();
                     var overwrite = bool.TryParse(overwriteValue, out var parsed) && parsed;
-                    var result = await ops.RestoreAsync(segments[1], segments[3], overwrite, context.RequestAborted).ConfigureAwait(false);
+                    // 不绑定 HTTP 请求生命周期，避免浏览器/代理断开中断长时间作业。
+                    var result = await ops.RestoreAsync(segments[1], segments[3], overwrite, CancellationToken.None).ConfigureAwait(false);
                     await WriteJsonAsync(context, result, result.Success ? 200 : 500).ConfigureAwait(false);
                     return;
                 }

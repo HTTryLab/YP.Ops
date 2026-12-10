@@ -21,6 +21,10 @@ namespace YP.Ops.Providers.MySql
         {
             if (string.IsNullOrEmpty(statement)) return null;
 
+            // 备份脚本里绝大多数语句是 INSERT；先做零分配的前缀判断，避免对
+            // 数万条含大量数据的 INSERT 逐条运行带回溯的正则。
+            if (!StartsWithCreate(statement)) return null;
+
             var match = CreateObjectRegex.Match(statement);
             if (!match.Success) return null;
 
@@ -29,6 +33,29 @@ namespace YP.Ops.Providers.MySql
             if (string.IsNullOrWhiteSpace(name)) return null;
 
             return "DROP " + type + " IF EXISTS `" + name.Replace("`", "``") + "`";
+        }
+
+        /// <summary>跳过前导空白与 '--' / '#' 注释行后，判断语句是否以 CREATE 开头。</summary>
+        private static bool StartsWithCreate(string statement)
+        {
+            var start = 0;
+            while (true)
+            {
+                while (start < statement.Length && char.IsWhiteSpace(statement[start])) start++;
+                if (start >= statement.Length) return false;
+                if (statement[start] == '#' ||
+                    (statement[start] == '-' && start + 1 < statement.Length && statement[start + 1] == '-'))
+                {
+                    var newline = statement.IndexOf('\n', start);
+                    if (newline < 0) return false;
+                    start = newline + 1;
+                    continue;
+                }
+                break;
+            }
+
+            return start + 6 <= statement.Length &&
+                   string.Compare(statement, start, "CREATE", 0, 6, StringComparison.OrdinalIgnoreCase) == 0;
         }
     }
 }
